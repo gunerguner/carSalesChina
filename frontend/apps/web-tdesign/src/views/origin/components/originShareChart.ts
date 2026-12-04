@@ -19,7 +19,7 @@ export function buildOriginShareChartOption(
   const timeLabels = data.map((item) => toMonthKey(item.year, item.month));
   const series = ORIGIN_DIMENSIONS.map(({ key, chartLabelKey }) => ({
     color: getOriginShareColor(key),
-    data: data.map((item) => +item[key].toFixed(2)),
+    data: data.map((item) => Number(item[key].toFixed(2))),
     name: t(chartLabelKey),
   }));
 

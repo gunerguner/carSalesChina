@@ -4,5 +4,5 @@ from backend.types import Granularity
 
 
 class AnalysisTrendQuery(BaseModel):
-    years: int = Field(3, ge=1, le=10)
+    years: int = Field(default=3, ge=1, le=10)
     granularity: Granularity = "monthly"

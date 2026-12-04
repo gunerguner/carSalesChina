@@ -50,48 +50,45 @@ const columns = computed<PrimaryTableCol[]>(() => {
     retail: useSamePeriod
       ? 'pages.brand.trend.salesWithSamePeriodRetail'
       : 'pages.brand.trend.salesWithYoyRetail',
-  } as const;
+  } satisfies Record<DataType, string>;
   const salesWithYoySuffix = $t(suffixKeys[props.dataType]);
-  for (const brand of props.data) {
-    const salesKey = `brand_${brand.brand_name}_sales`;
-    const yoyKey = `brand_${brand.brand_name}_yoy`;
-    base.push({
-      cell: salesYoyTableCell(salesKey, yoyKey),
-      colKey: salesKey,
-      title: `${brand.brand_name}${salesWithYoySuffix}`,
-      width: 200,
-    });
-  }
-  return base;
+  return [
+    ...base,
+    ...props.data.map((brand) => {
+      const salesKey = `brand_${brand.brand_name}_sales`;
+      const yoyKey = `brand_${brand.brand_name}_yoy`;
+      return {
+        cell: salesYoyTableCell(salesKey, yoyKey),
+        colKey: salesKey,
+        title: `${brand.brand_name}${salesWithYoySuffix}`,
+        width: 200,
+      };
+    }),
+  ];
 });
 
 const tableData = computed(() => {
-  const brandMap = new Map(
+  const brandMaps = new Map(
     props.data.map((brand) => [
       brand.brand_name,
-      new Map(
-        (brand.points ?? []).map((point) => [
-          point.time,
-          {
-            sales: point.sales ?? 0,
-            yoyGrowth: point.yoyGrowth ?? null,
-          },
-        ]),
-      ),
+      new Map(brand.points.map((point) => [point.time, point] as const)),
     ]),
   );
 
-  return tableTimeLabels.value.map((time) => {
-    const row: Record<string, null | number | string> = { key: time, time };
-    for (const brand of props.data) {
-      const point = brandMap.get(brand.brand_name)?.get(time);
-      if (!isNil(point)) {
-        row[`brand_${brand.brand_name}_sales`] = point.sales;
-        row[`brand_${brand.brand_name}_yoy`] = point.yoyGrowth;
-      }
-    }
-    return row;
-  });
+  return tableTimeLabels.value.map((time) => ({
+    key: time,
+    time,
+    ...Object.fromEntries(
+      props.data.flatMap((brand) => {
+        const point = brandMaps.get(brand.brand_name)?.get(time);
+        if (isNil(point)) return [];
+        return [
+          [`brand_${brand.brand_name}_sales`, point.sales],
+          [`brand_${brand.brand_name}_yoy`, point.yoyGrowth],
+        ] as const;
+      }),
+    ),
+  }));
 });
 </script>
 

@@ -8,8 +8,14 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from itertools import batched
+from typing import Any
 
-from backend.types import BrandSalesRecord, OverallSalesRecord
+from backend.types import (
+    BrandSalesRecord,
+    DataType,
+    LevelType,
+    OverallSalesRecord,
+)
 from backend.sources.fetch_result import (
     KeyedSliceResult,
     SliceResult,
@@ -50,7 +56,9 @@ __all__ = [
 class YicheOverallClient:
     """易车总体销量客户端（carserialsalestrend 接口）。"""
 
-    def _fetch_overall(self, dim: OverallFetchDim) -> SliceResult[list[dict]]:
+    def _fetch_overall(
+        self, dim: OverallFetchDim
+    ) -> SliceResult[list[dict[str, Any]]]:
         tag = f"saleType={dim.sale_type},timeType=0,levelType={dim.level_type}"
         resp = _safe_get_json(
             _OVERALL_API_URL,
@@ -65,32 +73,37 @@ class YicheOverallClient:
         )
         if not resp.ok:
             return SliceResult(data=[], error=resp.error)
-        if err := _api_error(resp.body or {}, tag, expect_int=True):
+        body = resp.body or {}
+        if err := _api_error(body, tag, expect_int=True):
             logger.warning("易车总体 API 返回异常 (%s): %s", tag, err.split(": ", 1)[-1])
             return SliceResult(data=[], error=err)
-        return SliceResult(data=resp.body.get("data") or [])
+        return SliceResult(data=body.get("data") or [])
 
     @staticmethod
-    def _normalize_overall_row(raw: dict, dim: OverallFetchDim) -> OverallSalesRecord | None:
+    def _normalize_overall_row(
+        raw: dict[str, Any], dim: OverallFetchDim
+    ) -> OverallSalesRecord | None:
         sales_num = raw.get("salesNum")
-        if sales_num is None:
+        year = raw.get("year")
+        if sales_num is None or year is None:
             return None
         # 出口口径 API 返回原始台数（辆），零售/产量已是万辆；统一换算为万辆入库
         sales = float(sales_num)
         if dim.data_type == "export":
             sales = sales / 10000
-        return {
-            "year": raw.get("year"),
+        record: OverallSalesRecord = {
+            "year": year,
             "month": raw.get("month", 0),
             "sales": sales,
             "data_type": dim.data_type,
             "date_type": "monthly",
             "level_type": dim.level_label,
         }
+        return record
 
     @staticmethod
     def _collect_overall_rows(
-        raw_rows: list[dict], dim: OverallFetchDim
+        raw_rows: list[dict[str, Any]], dim: OverallFetchDim
     ) -> list[OverallSalesRecord]:
         return [
             row
@@ -104,8 +117,8 @@ class YicheOverallClient:
         errors: list[str] = []
         for dim in OVERALL_FETCH_DIMS:
             result = self._fetch_overall(dim)
-            if not result.ok and result.error:
-                errors.append(result.error)
+            if not result.ok and (error := result.error):
+                errors.append(error)
             records.extend(self._collect_overall_rows(result.data, dim))
             logger.info(
                 "总体销量已拉取: saleType=%s, timeType=0, levelType=%s, 记录数=%s",
@@ -123,7 +136,7 @@ class YicheBrandClient:
         master_ids: list[int],
         dim: BrandFetchDim,
         last_sale_time: str,
-    ) -> SliceResult[dict[int, list[dict]]]:
+    ) -> SliceResult[dict[int, list[dict[str, Any]]]]:
         tag = dim.log_tag(master_ids)
         param = dim.to_api_param(master_ids, last_sale_time)
         param_json = json.dumps(param, separators=(",", ":"), ensure_ascii=False)
@@ -137,25 +150,26 @@ class YicheBrandClient:
         )
         if not resp.ok:
             return SliceResult(data={}, error=resp.error)
-        if err := _api_error(resp.body or {}, tag, expect_int=False):
+        body = resp.body or {}
+        if err := _api_error(body, tag, expect_int=False):
             logger.warning("品牌销量 API 异常 (%s): %s", tag, err.split(": ", 1)[-1])
             return SliceResult(data={}, error=err)
-        series_list: list[list[dict]] = resp.body.get("data") or []
+        series_list: list[list[dict[str, Any]]] = body.get("data") or []
         return SliceResult(data=dict(zip(master_ids, series_list)))
 
     @staticmethod
     def _normalize_brand_row(
-        row: dict,
+        row: dict[str, Any],
         master_id: int,
-        data_type: str,
-        level_label: str,
+        data_type: DataType,
+        level_label: LevelType,
     ) -> BrandSalesRecord | None:
         year = row.get("year")
         month = row.get("month")
         num = row.get("num")
         if year is None or month is None or num is None:
             return None
-        return {
+        record: BrandSalesRecord = {
             "year": year,
             "month": month,
             "master_id": master_id,
@@ -164,10 +178,11 @@ class YicheBrandClient:
             "date_type": "monthly",
             "level_type": level_label,
         }
+        return record
 
     @staticmethod
     def _collect_brand_rows(
-        brand_map: dict[int, list[dict]],
+        brand_map: dict[int, list[dict[str, Any]]],
         dim: BrandFetchDim,
     ) -> list[BrandSalesRecord]:
         return [
@@ -196,14 +211,14 @@ class YicheBrandClient:
 
         last_sale_time = date.today().isoformat()
         batches = list(batched(master_ids, _BRAND_BATCH_SIZE))
-        aggregated: dict[str, dict[int, list[dict]]] = defaultdict(dict)
+        aggregated: dict[str, dict[int, list[dict[str, Any]]]] = defaultdict(dict)
         errors: list[str] = []
         total_tasks = len(BRAND_FETCH_DIMS) * len(batches)
         completed_tasks = 0
 
         def _run(
             dim: BrandFetchDim, batch: tuple[int, ...]
-        ) -> KeyedSliceResult[dict[int, list[dict]]]:
+        ) -> KeyedSliceResult[dict[int, list[dict[str, Any]]]]:
             result = self._fetch_brand_batch(list(batch), dim, last_sale_time)
             return KeyedSliceResult(key=dim.dim_key(), data=result.data, error=result.error)
 
@@ -215,8 +230,8 @@ class YicheBrandClient:
             }
             for future in as_completed(futures):
                 out = future.result()
-                if not out.ok and out.error:
-                    errors.append(out.error)
+                if not out.ok and (error := out.error):
+                    errors.append(error)
                 aggregated[out.key].update(out.data)
                 completed_tasks += 1
                 if on_progress:

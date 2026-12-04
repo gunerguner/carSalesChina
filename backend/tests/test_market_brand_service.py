@@ -5,7 +5,7 @@ import pytest
 from backend.core.exceptions import NotFoundAppError
 from backend.services.brand_service import get_all_brand_meta, get_brand_trend_all_periods
 from backend.services.market_service import get_raw_market_data
-from tests.conftest import add_brand_meta, add_brand_sales, add_sales
+from tests.conftest import add_brand_meta, add_brand_sales, add_sales, brand_id_of
 
 
 @pytest.fixture
@@ -16,13 +16,15 @@ def seeded_brands(db_session):
     add_brand_meta(db_session, brand_name="", brand_name_en="noname", master_id=None)
     db_session.commit()
 
-    add_brand_sales(db_session, brand_id=byd.id, year=2024, month=1, sales_volume=20.0)
-    add_brand_sales(db_session, brand_id=byd.id, year=2024, month=2, sales_volume=22.5)
-    add_brand_sales(db_session, brand_id=li.id, year=2024, month=1, sales_volume=3.0)
+    byd_id = brand_id_of(byd)
+    li_id = brand_id_of(li)
+    add_brand_sales(db_session, brand_id=byd_id, year=2024, month=1, sales_volume=20.0)
+    add_brand_sales(db_session, brand_id=byd_id, year=2024, month=2, sales_volume=22.5)
+    add_brand_sales(db_session, brand_id=li_id, year=2024, month=1, sales_volume=3.0)
     # 应被过滤：非零售 / 非 all 级别 / 非月度
-    add_brand_sales(db_session, brand_id=byd.id, year=2024, month=1, sales_volume=99.0, data_type="production")
-    add_brand_sales(db_session, brand_id=byd.id, year=2024, month=1, sales_volume=88.0, level_type="nev")
-    add_brand_sales(db_session, brand_id=byd.id, year=2024, month=1, sales_volume=77.0, date_type="quarterly")
+    add_brand_sales(db_session, brand_id=byd_id, year=2024, month=1, sales_volume=99.0, data_type="production")
+    add_brand_sales(db_session, brand_id=byd_id, year=2024, month=1, sales_volume=88.0, level_type="nev")
+    add_brand_sales(db_session, brand_id=byd_id, year=2024, month=1, sales_volume=77.0, date_type="quarterly")
     db_session.commit()
     return {"byd": byd, "li": li}
 
@@ -107,7 +109,11 @@ class TestGetBrandTrendAllPeriods:
 
     def test_none_sales_volume_becomes_zero(self, db_session, seeded_brands):
         add_brand_sales(
-            db_session, brand_id=seeded_brands["byd"].id, year=2024, month=3, sales_volume=None
+            db_session,
+            brand_id=brand_id_of(seeded_brands["byd"]),
+            year=2024,
+            month=3,
+            sales_volume=None,
         )
         db_session.commit()
         series = get_brand_trend_all_periods(db_session, ["比亚迪"], "retail")

@@ -98,7 +98,7 @@ flowchart TB
 
 ### 0. 环境要求
 
-- Python **3.10+**
+- Python **3.13+**
 - MySQL **8.x / 9.x**（Docker 部署使用 `mysql:9.0` 镜像），本机可连
 - Node.js **^20.19 / ^22.18 / ^24**，包管理器用 **pnpm ≥10**（建议 `corepack enable` 后使用仓库锁定的 pnpm）。前端 lint/typecheck（oxfmt TS 配置）需要 **Node ≥22.18**，建议按 `.node-version`（22.22.0）使用 nvm
 - 能访问易车、乘联会/AkShare 相关外网

@@ -1,4 +1,4 @@
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 DataType = Literal["retail", "production", "export"]
 DateType = Literal["monthly", "quarterly", "yearly"]
@@ -66,9 +66,9 @@ class BrandSalesRecord(TypedDict):
     level_type: LevelType
 
 
-class AnalysisPeriodRow(TypedDict, total=False):
+class AnalysisPeriodRow(TypedDict):
     year: int
-    month: int
+    month: NotRequired[int]
 
 
 class NevShareTrendRow(AnalysisPeriodRow):

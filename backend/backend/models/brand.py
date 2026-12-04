@@ -1,9 +1,13 @@
+from typing import Any, ClassVar
+
 from sqlmodel import SQLModel, Field
-from sqlalchemy import UniqueConstraint, Index, Column, Numeric, String, Enum as SAEnum
+from sqlalchemy import UniqueConstraint, Index, Column, Numeric, String, Table, Enum as SAEnum
 
 
 class BrandMeta(SQLModel, table=True):
-    __tablename__ = "brand_meta"
+    # sqlmodel 将 __tablename__ 标注为 declared_attr，字面量赋值需放宽为 Any
+    __tablename__: Any = "brand_meta"
+    __table__: ClassVar[Table]
     __table_args__ = (
         UniqueConstraint("brand_name", name="uk_brand_name"),
     )
@@ -15,7 +19,8 @@ class BrandMeta(SQLModel, table=True):
 
 
 class BrandSales(SQLModel, table=True):
-    __tablename__ = "brand_sales"
+    __tablename__: Any = "brand_sales"
+    __table__: ClassVar[Table]
     __table_args__ = (
         UniqueConstraint(
             "year", "month", "brand_id", "data_type", "date_type", "level_type",

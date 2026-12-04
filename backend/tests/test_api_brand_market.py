@@ -1,6 +1,11 @@
 """API 层：/api/v1/market 与 /api/v1/brands（信封 + 错误映射）。"""
 
-from tests.conftest import add_brand_meta, add_brand_sales, add_sales
+from tests.conftest import (
+    add_brand_meta,
+    add_brand_sales,
+    add_sales,
+    brand_id_of,
+)
 
 
 class TestMarketRaw:
@@ -44,8 +49,12 @@ class TestBrandTrendAllPeriods:
     def _seed(db_session):
         byd = add_brand_meta(db_session, brand_name="比亚迪", brand_name_en="byd", master_id=100)
         li = add_brand_meta(db_session, brand_name="理想", brand_name_en="li", master_id=101)
-        add_brand_sales(db_session, brand_id=byd.id, year=2024, month=1, sales_volume=20.0)
-        add_brand_sales(db_session, brand_id=li.id, year=2024, month=1, sales_volume=3.0)
+        add_brand_sales(
+            db_session, brand_id=brand_id_of(byd), year=2024, month=1, sales_volume=20.0
+        )
+        add_brand_sales(
+            db_session, brand_id=brand_id_of(li), year=2024, month=1, sales_volume=3.0
+        )
         db_session.commit()
 
     def test_comma_separated_names(self, client, db_session):
@@ -70,7 +79,13 @@ class TestBrandTrendAllPeriods:
     def test_more_than_four_truncated(self, client, db_session):
         for i in range(6):
             meta = add_brand_meta(db_session, brand_name=f"品牌{i}", brand_name_en=f"b{i}", master_id=i)
-            add_brand_sales(db_session, brand_id=meta.id, year=2024, month=1, sales_volume=1.0)
+            add_brand_sales(
+                db_session,
+                brand_id=brand_id_of(meta),
+                year=2024,
+                month=1,
+                sales_volume=1.0,
+            )
         db_session.commit()
         resp = client.get(
             "/api/v1/brands/trend-all-periods",
@@ -102,9 +117,10 @@ class TestBrandTrendAllPeriods:
 
     def test_data_type_filter(self, client, db_session):
         byd = add_brand_meta(db_session, brand_name="比亚迪", brand_name_en="byd", master_id=100)
-        add_brand_sales(db_session, brand_id=byd.id, year=2024, month=1, sales_volume=20.0)
+        byd_id = brand_id_of(byd)
+        add_brand_sales(db_session, brand_id=byd_id, year=2024, month=1, sales_volume=20.0)
         add_brand_sales(
-            db_session, brand_id=byd.id, year=2024, month=2, sales_volume=99.0, data_type="production"
+            db_session, brand_id=byd_id, year=2024, month=2, sales_volume=99.0, data_type="production"
         )
         db_session.commit()
         resp = client.get(

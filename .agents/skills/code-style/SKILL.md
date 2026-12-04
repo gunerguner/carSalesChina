@@ -19,15 +19,27 @@ description: carSales 仓库的代码风格规范，约束重复代码、现代�
 
 ## 2. 现代语言风格
 
-**Python（后端 3.12+，实际 3.13/3.14）**
+**Python（后端 3.13+）**
+
+版本下限写在 [backend/pyproject.toml](../../../backend/pyproject.toml) 的 Pyright `pythonVersion = "3.13"`，与 Docker 镜像 `python:3.13-slim`（[docker/Dockerfile.backend](../../../docker/Dockerfile.backend)）一致。本地 venv 可以更高。不要把代码降到 3.13 之前的写法。
 
 - f-string 格式化；`pathlib.Path` 而非 `os.path`；`dict`/`set` 字面量与推导式。
-- 类型注解完整（函数签名必写，SQLModel 字段自带）；用 `X | None` 而非 `Optional[X]`。
-- 类型别名用 `type` 语句（`type SalesMap = dict[str, int]`）；泛型函数/类用 PEP 695 语法（`def first[T](xs: list[T]) -> T`），不再手写 `TypeVar`/`Generic`。
+- 类型注解完整（函数签名必写，SQLModel 字段自带）。内置泛型 `list[str]`、`dict[str, int]`、`tuple[str, ...]`、`X | None`；类型别名与泛型用 PEP 695：`type SalesMap = dict[str, int]`、`def first[T](xs: list[T]) -> T`，不用 `TypeVar` / `Generic` / `Optional` / `List`。
 - 结构化数据优先在 `types.py` 用 `TypedDict` 声明形状（如 `NevShareTrendRow`、`OverallSalesRecord`），而不是裸 dict 传来传去；维度枚举用 `Literal`。
-- `match` 适合分支分派时用；`enumerate`/`zip` 优于手动下标；`functools.cache`/`lru_cache` 处理纯函数缓存；分批切片用 `itertools.batched`（如批量 upsert 分组），不手写步进切片循环。
-- 上下文管理器（`with`）管理资源；不用裸 `except:`，异常要具体（业务异常走 `core/exceptions.py` 的类型）。
+- `match` 适合分支分派时用；`enumerate`/`zip` 优于手动下标，两边必须等长时用 `zip(..., strict=True)`；`functools.cache`/`lru_cache` 处理纯函数缓存；分批切片用 `itertools.batched`（如批量 upsert 分组），不手写步进切片循环。
+- 上下文管理器（`with`）管理资源；不用裸 `except:`，异常要具体（业务异常走 `core/exceptions.py` 的类型）；改写异常时 `raise NewError(...) from e`，保留因果链。
 - 时区常量用 `datetime.UTC`（替代 `timezone.utc`）；重写父类方法标 `@typing.override`；返回同类实例的类方法标 `Self`。
+- **赋值与类型用当前语法，不绕一层旧写法**：
+  - 海象运算符 `:=` 只在「算出来的值既要当条件、又要在分支里用」时用：`if (err := _api_error(body, tag, expect_int=True)): raise ExternalSourceAppError(message=err)`；推导式里避免对同一表达式求值两次：`[name for r in rows if (name := r.get("brand"))]`。单纯赋值仍写成独立一行，不为了炫技塞进表达式。
+  - 合并映射用 `|` / `|=`（`base | override`），不用 `{**base, **override}`。
+  - 去前缀/后缀用 `removeprefix` / `removesuffix`，不用 `startswith` 再切片。
+- **3.13 的类型收窄、只读契约和拷贝用标准库，不手写等价物**：
+  - 类型守卫用 `TypeIs`，正反分支都收窄：`def is_brand_row(row: object) -> TypeIs[BrandSalesRecord]: ...`。`TypeGuard` 只在否定分支故意不收窄时保留。
+  - TypedDict 里调用方不得改写的字段标 `ReadOnly`（如 `brand_id: ReadOnly[int]`），不用注释约定只读。
+  - 类型参数确有默认类型时用 PEP 696：`def first[T = str](xs: list[T]) -> T`。没有真实默认类型就不要加。
+  - 标记废弃用 `warnings.deprecated`，不用自造装饰器或只在注释里写 deprecated。
+  - 复制并改字段用 `copy.replace(err, message="易车请求失败")`，dataclass 与 namedtuple 都适用，不必再 `dataclasses.replace`。
+  - 整段路径对 glob 用 `Path.full_match("**/*.yaml")`；`Path.match("*.yaml")` 从右侧按片段匹配，不要求整段路径。
 - **数据处理优先用内置聚合，而不是手写循环累加**：
   - 聚合用 `sum()`/`max()`/`min()`/`any()`/`all()`/`len()`，配 `key=` 排序取极值：`max(rows, key=lambda r: r.sales)`，不要手写 `best = None; if x > best...`。
   - 归并/分组用 `functools.reduce`、`itertools.groupby`（先 `sorted` 再 group）、`collections.Counter`/`defaultdict`，如 `Counter(r.brand for r in rows).most_common(n)` 代替手动 dict 计数。
@@ -37,13 +49,20 @@ description: carSales 仓库的代码风格规范，约束重复代码、现代�
 
 **TypeScript / Vue3（前端业务代码）**
 
+版本下限写在 [frontend/pnpm-workspace.yaml](../../../frontend/pnpm-workspace.yaml) 的 catalog：`vue` `^3.5.40`、`typescript` `^6.0.3`。[frontend/package.json](../../../frontend/package.json) 的 `engines.node` 为 `^20.19.0 || ^22.18.0 || ^24.0.0`，容器构建用 `node:22-slim`。业务包 tsconfig 继承 [frontend/internal/tsconfig/base.json](../../../frontend/internal/tsconfig/base.json)，`target` / `lib` 为 `ESNext`，因此 `satisfies`、`toSorted`、`Object.groupBy` 能过类型检查。Vite `build.target` 在 [frontend/apps/web-tdesign/vite.config.ts](../../../frontend/apps/web-tdesign/vite.config.ts) 为 `es2020`，新语法会被降级，但 `Object.groupBy` / `toSorted` 这类运行时 API 不会被自动 polyfill；业务代码按现代浏览器写，与现有页面用法保持一致。
+
 - `const` 优先、箭头函数、模板字符串、可选链 `?.` 与空值合并 `??`；`async/await` 而非 `.then` 链。
-- 类型从使用处推导，避免冗余显式标注；导出接口优先 `interface`，联合字面量类型优于 `enum`。
+- 类型从使用处推导，避免冗余显式标注；导出接口优先 `interface`，联合字面量类型优于 `enum`。类型只导入用 `import type`。
 - 组件一律 `<script setup lang="ts">` + Composition API；可复用逻辑抽成 `composables/use-*.ts`（如 `useFetchOnce`、`usePageRefresh`），纯数据处理放 `utils/`。
 - 不用 `any`；确需逃逸时用 `unknown` + 收窄。**不使用 `!` 非空断言**（AGENTS.md 硬约束，无例外）；测试里取数组元素用 `#tests/testUtils` 的 `itemAt`/`mustGet`。
+- **类型收窄与默认值用当前运算符，不手写等价样板**：
+  - 既要校验形状、又要保留字面量类型时用 `satisfies`：`const colors = { retail: 'arcoblue', production: 'green', export: 'orange' } satisfies Record<DataType, string>`，不用先标成宽类型再 `as`。固定字面量用 `as const`。
+  - 缺省填充用 `??=`（只在 `null`/`undefined` 时赋值），已有值不要被空字符串覆盖时不用 `||=`。
+  - `catch` 的错误不用就省略绑定：`catch { ... }`，不要 `catch (e)` 再闲置。
+  - Vue 3.5：双向绑定用 `defineModel()`（如 `BrandSelectBar.vue`），不再手写 `modelValue` prop + `update:modelValue`；`<script setup>` 里对 `defineProps` 的解构保持响应式，不必再包一层 `toRef`。
 - **数组/集合处理用高阶函数链，而不是命令式循环**：
   - 变换过滤用 `map`/`filter`/`flatMap`（代替 `map` + `flat`）；查找判断用 `find`/`some`/`every`/`includes`，不要用 `filter(...)[0]`。
-  - 多对一聚合（分组、求和、建索引）用 `reduce`，或更直白的 `Object.groupBy`/`Map.groupBy`；避免在 reduce 里塞复杂逻辑。
+  - 多对一聚合（分组、求和、建索引）用 `reduce`，或更直白的 `Object.groupBy`/`Map.groupBy`；按年/年内累计优先复用 `utils/timeSeries.ts` 的 `sumByYear` / `sumMonthsUpTo`，避免 reduce 里塞复杂逻辑。
   - 构建 key→value 映射用 `Object.fromEntries(items.map(...))` / `new Map(items.map(...))`，不要手写 for 循环往对象里塞。
   - 去重用 `new Set` + 展开或 `[...new Set(xs)]`；不可变更新用 `toSorted`/`toReversed`/`with`/`at`，不直接 mutate 入参。
   - `computed` 内保持纯函数式的数据管道（filter → map → sort），副作用（发请求、改 ref）不混进管道中间步骤。
@@ -51,7 +70,7 @@ description: carSales 仓库的代码风格规范，约束重复代码、现代�
 
 **通用**
 
-- 使用语言/生态当前的主流写法，不用上一代惯例（如 Python 的 `%` 格式化、`typing.List`、`Optional[X]`、手写 `TypeVar`；JS 的 `var`、`function` 回调）。
+- 使用语言/生态当前的主流写法，不用上一代惯例（如 Python 的 `%` 格式化、`typing.List`、`Optional[X]`、手写 `TypeVar`、能用 `TypeIs` 时仍写 `TypeGuard`；JS 的 `var`、`function` 回调）。
 - 升级依赖带来的新 API 优先采用，但一次改动内保持风格统一。
 
 ## 3. 简练、优雅

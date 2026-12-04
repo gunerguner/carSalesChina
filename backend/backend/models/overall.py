@@ -1,9 +1,13 @@
+from typing import Any, ClassVar
+
 from sqlmodel import SQLModel, Field
-from sqlalchemy import UniqueConstraint, Column, Numeric, Enum as SAEnum
+from sqlalchemy import UniqueConstraint, Column, Numeric, Table, Enum as SAEnum
 
 
 class SalesData(SQLModel, table=True):
-    __tablename__ = "sales_data"
+    # sqlmodel 将 __tablename__ 标注为 declared_attr，字面量赋值需放宽为 Any
+    __tablename__: Any = "sales_data"
+    __table__: ClassVar[Table]
     __table_args__ = (
         UniqueConstraint(
             "year", "month", "data_type", "date_type", "level_type",

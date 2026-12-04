@@ -1,7 +1,5 @@
 """import_service：销量/国别刷新编排（mock 外部客户端与 _batch_upsert）。"""
 
-from types import SimpleNamespace
-
 import pytest
 
 from backend.core.exceptions import ExternalSourceAppError
@@ -12,6 +10,7 @@ from backend.services.import_service import (
     refresh_origin_data,
     refresh_sales_data,
 )
+from backend.services.progress import ProgressReporter
 from backend.sources.fetch_result import SourceFetchResult
 from tests.conftest import add_brand_meta
 
@@ -125,15 +124,13 @@ class TestRefreshSalesData:
             _fr([{"year": 2024, "month": 1, "sales": 1.0}]),
             _fr([{"year": 2024, "month": 1, "master_id": 100, "sales_volume": 10.0}]),
         )
-        calls = []
-        reporter = SimpleNamespace(
-            phase_progress=lambda phase, cur, total, detail=None: calls.append(
-                (phase, cur, total, detail)
-            )
-        )
+        events = []
+        reporter = ProgressReporter(lambda event, data: events.append((event, data)))
         refresh_sales_data(db_session, reporter=reporter)
-        assert calls[0][0] == "sales"
-        assert "总体销量" in calls[0][3]
+        event, data = events[0]
+        assert event == "progress"
+        assert data["phase"] == "sales"
+        assert "总体销量" in data["detail"]
 
 
 class TestRefreshOriginData:

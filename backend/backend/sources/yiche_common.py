@@ -2,13 +2,14 @@
 
 import hashlib
 import logging
-import time
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
 from backend.sources.fetch_result import HttpJsonResult
+from backend.types import DataType, LevelType
 
 logger = logging.getLogger(__name__)
 
@@ -26,12 +27,13 @@ _BRAND_WORKERS = 8
 _OVERALL_SALE_RETAIL = 1
 _OVERALL_SALE_PRODUCTION = 3
 _OVERALL_SALE_EXPORT = 4
-_OVERALL_LEVEL = {"all": -1, "nev": 4, "bev": 5}
+_LEVEL_LABELS: tuple[LevelType, ...] = ("all", "nev", "bev")
+_OVERALL_LEVEL: dict[LevelType, int] = {"all": -1, "nev": 4, "bev": 5}
 
 _BRAND_SALE_RETAIL = 1
 _BRAND_SALE_EXPORT = 3
 _BRAND_SALE_PRODUCTION = 4
-_BRAND_ENERGY = {"all": -1, "nev": 1, "bev": 3}
+_BRAND_ENERGY: dict[LevelType, int] = {"all": -1, "nev": 1, "bev": 3}
 
 
 def _md5_sign(param_json: str, ts: int) -> str:
@@ -42,8 +44,8 @@ def _md5_sign(param_json: str, ts: int) -> str:
 def _safe_get_json(
     url: str,
     *,
-    params: dict | None = None,
-    headers: dict | None = None,
+    params: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
     timeout: float,
     tag: str,
 ) -> HttpJsonResult:
@@ -56,7 +58,7 @@ def _safe_get_json(
         return HttpJsonResult(error=f"{tag}: {e}")
 
 
-def _api_error(body: dict, tag: str, *, expect_int: bool) -> str | None:
+def _api_error(body: dict[str, Any], tag: str, *, expect_int: bool) -> str | None:
     if expect_int:
         ok = body.get("status") == 1
     else:
@@ -89,14 +91,14 @@ def _brand_headers(param_json: str, ts: int, city_id: int) -> dict[str, str]:
 class OverallFetchDim:
     sale_type: int
     level_type: int
-    data_type: str
-    level_label: str
+    data_type: DataType
+    level_label: LevelType
 
 
-def _overall_dims(sale_type: int, data_type: str) -> list[OverallFetchDim]:
+def _overall_dims(sale_type: int, data_type: DataType) -> list[OverallFetchDim]:
     return [
         OverallFetchDim(sale_type, _OVERALL_LEVEL[label], data_type, label)
-        for label in ("all", "nev", "bev")
+        for label in _LEVEL_LABELS
     ]
 
 
@@ -111,8 +113,8 @@ OVERALL_FETCH_DIMS = (
 class BrandFetchDim:
     sale_type: int
     energy_type: int
-    data_type: str
-    level_label: str
+    data_type: DataType
+    level_label: LevelType
 
     def dim_key(self) -> str:
         parts = [f"sale={self.sale_type}"]
@@ -123,7 +125,7 @@ class BrandFetchDim:
     def log_tag(self, master_ids: list[int]) -> str:
         return f"{self.dim_key()} batch={master_ids!r}"
 
-    def to_api_param(self, master_ids: list[int], last_sale_time: str) -> dict:
+    def to_api_param(self, master_ids: list[int], last_sale_time: str) -> dict[str, Any]:
         return {
             "masterIds": ",".join(str(i) for i in master_ids),
             "cityId": 0,
@@ -134,10 +136,10 @@ class BrandFetchDim:
         }
 
 
-def _brand_dims(sale_type: int, data_type: str) -> list[BrandFetchDim]:
+def _brand_dims(sale_type: int, data_type: DataType) -> list[BrandFetchDim]:
     return [
         BrandFetchDim(sale_type, _BRAND_ENERGY[label], data_type, label)
-        for label in ("all", "nev", "bev")
+        for label in _LEVEL_LABELS
     ]
 
 

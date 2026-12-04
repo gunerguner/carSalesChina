@@ -12,10 +12,7 @@ class TrendAllPeriodsQuery(BaseModel):
     @field_validator("brand_names", mode="before")
     @classmethod
     def split_brand_names(cls, value: str | list[str]) -> list[str]:
-        if isinstance(value, str):
-            parts = value
-        else:
-            parts = ",".join(str(item) for item in value)
+        parts = value if isinstance(value, str) else ",".join(map(str, value))
         names = [name.strip() for name in parts.split(",") if name.strip()][
             :MAX_BRAND_COMPARE
         ]

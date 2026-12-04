@@ -16,8 +16,6 @@ import { isNil } from '#/utils/format';
 const { closeProgressModal, progressState, progressVisible, refreshing } =
   useAdminDataRefresh();
 
-const visible = computed(() => progressVisible.value);
-
 const canClose = computed(
   () =>
     !refreshing.value &&
@@ -78,15 +76,11 @@ function phaseStatusText(key: PhaseKey): string {
   };
   return map[status];
 }
-
-function handleClose() {
-  closeProgressModal();
-}
 </script>
 
 <template>
   <Dialog
-    :visible="visible"
+    :visible="progressVisible"
     :header="$t('pages.admin.progress.title')"
     :close-on-overlay-click="false"
     :close-btn="false"
@@ -144,7 +138,7 @@ function handleClose() {
     </p>
 
     <div v-if="canClose" class="modal-footer">
-      <Button theme="primary" @click="handleClose">
+      <Button theme="primary" @click="closeProgressModal">
         {{ $t('pages.admin.progress.close') }}
       </Button>
     </div>

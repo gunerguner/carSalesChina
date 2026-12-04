@@ -22,6 +22,7 @@ import {
   calcYearlyTrend,
   EMPTY_SERIES_CACHE,
   fetchMarketRawData,
+  getSeriesKey,
 } from './marketDataUtils';
 
 export type {
@@ -79,5 +80,7 @@ function getSeriesCache(
   levelType: LevelType,
   dataType: DataType,
 ): SeriesCache {
-  return seriesCacheIndex.get(`${levelType}::${dataType}`) ?? EMPTY_SERIES_CACHE;
+  return (
+    seriesCacheIndex.get(getSeriesKey(levelType, dataType)) ?? EMPTY_SERIES_CACHE
+  );
 }

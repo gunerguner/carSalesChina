@@ -36,10 +36,7 @@ function buildMonthlyOption(
   const yearLastMonthMap = new Map<number, number>();
   for (const item of data) {
     if (!yearDataMap.has(item.year)) {
-      yearDataMap.set(
-        item.year,
-        Array.from<null | number>({ length: 12 }).fill(0),
-      );
+      yearDataMap.set(item.year, Array<null | number>(12).fill(0));
     }
     const yearArr = yearDataMap.get(item.year);
     if (yearArr) {
@@ -57,11 +54,7 @@ function buildMonthlyOption(
   if (currentYear) {
     const currentArr = yearDataMap.get(currentYear);
     const lastMonth = yearLastMonthMap.get(currentYear) ?? 0;
-    if (currentArr) {
-      for (let i = lastMonth; i < 12; i++) {
-        currentArr[i] = null;
-      }
-    }
+    currentArr?.fill(null, lastMonth);
   }
 
   return buildLineChartOption({

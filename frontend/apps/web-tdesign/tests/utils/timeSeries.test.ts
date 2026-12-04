@@ -6,6 +6,7 @@ import {
   getLastNMonthKeysEndingAt,
   getLatestYearMonth,
   groupSumBy,
+  maxMonthByYear,
   sortByYearMonth,
   sumByYear,
   sumMonthsUpTo,
@@ -78,6 +79,26 @@ describe('getLatestYearMonth', () => {
 
   it('空数组返回 null', () => {
     expect(getLatestYearMonth([])).toBeNull();
+  });
+});
+
+describe('maxMonthByYear', () => {
+  it('取每年最大月份', () => {
+    const items: Row[] = [
+      { year: 2023, month: 12 },
+      { year: 2024, month: 1 },
+      { year: 2024, month: 3 },
+    ];
+    expect(maxMonthByYear(items)).toEqual(
+      new Map([
+        [2023, 12],
+        [2024, 3],
+      ]),
+    );
+  });
+
+  it('空数组返回空 Map', () => {
+    expect(maxMonthByYear([]).size).toBe(0);
   });
 });
 

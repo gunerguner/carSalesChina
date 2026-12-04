@@ -10,7 +10,7 @@ class PeriodKey:
     month: int | None = None
 
 
-def period_columns(model_cls: type, granularity: Granularity) -> tuple:
+def period_columns(model_cls: type, granularity: Granularity) -> tuple[Any, ...]:
     if granularity == "yearly":
         return (model_cls.year,)
     return (model_cls.year, model_cls.month)
@@ -21,7 +21,7 @@ def period_key(row: Any, granularity: Granularity) -> PeriodKey:
     return PeriodKey(row.year, month)
 
 
-LevelSalesByPeriod = dict[PeriodKey, dict[LevelType, float]]
+type LevelSalesByPeriod = dict[PeriodKey, dict[LevelType, float]]
 
 
 def period_entry(key: PeriodKey) -> AnalysisPeriodRow:

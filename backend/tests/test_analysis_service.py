@@ -7,9 +7,11 @@
 - years 决定起始年份（以当前年为锚）。
 """
 
+from datetime import datetime
+
 import pytest
 
-from backend.core.exceptions import AppError, ValidationAppError
+from backend.core.exceptions import AppError
 from backend.services import analysis_service
 from backend.services.analysis_periods import PeriodKey
 from backend.services.analysis_service import (
@@ -28,15 +30,8 @@ class TestPureHelpers:
         assert _percent(10, 0) == 0  # 除零保护
 
     def test_start_year_anchored_to_current_year(self):
-        from datetime import datetime
-
         assert _start_year(3) == datetime.now().year - 2
         assert _start_year(1) == datetime.now().year
-
-    @pytest.mark.parametrize("years", [0, -1])
-    def test_start_year_rejects_non_positive(self, years):
-        with pytest.raises(ValidationAppError):
-            _start_year(years)
 
     def test_nev_share_row(self):
         row = analysis_service._nev_share_row(
@@ -86,7 +81,7 @@ class TestPureHelpers:
 class TestNevShareTrend:
     def test_monthly(self, db_session, analysis_dataset):
         rows = get_nev_share_trend(db_session, years=2, granularity="monthly")
-        assert [(r["year"], r["month"]) for r in rows] == [
+        assert [(r["year"], r.get("month")) for r in rows] == [
             (analysis_dataset["current_year"] - 1, 1),
             (analysis_dataset["current_year"] - 1, 2),
             (analysis_dataset["current_year"], 1),
@@ -140,7 +135,7 @@ class TestOriginShareTrend:
         rows = get_origin_share_trend(db_session, years=2, granularity="monthly")
         assert len(rows) == 2
         first, second = rows
-        assert (first["year"], first["month"]) == (
+        assert (first["year"], first.get("month")) == (
             origin_dataset["current_year"] - 1,
             1,
         )

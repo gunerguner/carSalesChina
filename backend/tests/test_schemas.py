@@ -10,7 +10,7 @@ from backend.schemas.response import error, success
 
 class TestSplitBrandNames:
     def test_string_input_splits_and_strips(self):
-        q = TrendAllPeriodsQuery(brand_names="比亚迪, 理想 ,特斯拉")
+        q = TrendAllPeriodsQuery.model_validate({"brand_names": "比亚迪, 理想 ,特斯拉"})
         assert q.brand_names == ["比亚迪", "理想", "特斯拉"]
 
     def test_list_input_joined_then_split(self):
@@ -18,33 +18,35 @@ class TestSplitBrandNames:
         assert q.brand_names == ["比亚迪", "理想"]
 
     def test_dedupes_empty_parts(self):
-        q = TrendAllPeriodsQuery(brand_names=" , 比亚迪 ,, ,")
+        q = TrendAllPeriodsQuery.model_validate({"brand_names": " , 比亚迪 ,, ,"})
         assert q.brand_names == ["比亚迪"]
 
     def test_truncates_to_max_compare(self):
         names = ",".join(f"品牌{i}" for i in range(6))
-        q = TrendAllPeriodsQuery(brand_names=names)
+        q = TrendAllPeriodsQuery.model_validate({"brand_names": names})
         assert len(q.brand_names) == MAX_BRAND_COMPARE
         assert q.brand_names == [f"品牌{i}" for i in range(MAX_BRAND_COMPARE)]
 
     def test_empty_string_rejected(self):
         with pytest.raises(ValidationError, match="不能为空"):
-            TrendAllPeriodsQuery(brand_names="")
+            TrendAllPeriodsQuery.model_validate({"brand_names": ""})
 
     def test_whitespace_only_rejected(self):
         with pytest.raises(ValidationError):
-            TrendAllPeriodsQuery(brand_names=" , , ")
+            TrendAllPeriodsQuery.model_validate({"brand_names": " , , "})
 
     def test_empty_list_rejected(self):
         with pytest.raises(ValidationError):
             TrendAllPeriodsQuery(brand_names=[])
 
     def test_data_type_default_retail(self):
-        assert TrendAllPeriodsQuery(brand_names="比亚迪").data_type == "retail"
+        assert TrendAllPeriodsQuery(brand_names=["比亚迪"]).data_type == "retail"
 
     def test_invalid_data_type_rejected(self):
         with pytest.raises(ValidationError):
-            TrendAllPeriodsQuery(brand_names="比亚迪", data_type="unknown")
+            TrendAllPeriodsQuery.model_validate(
+                {"brand_names": ["比亚迪"], "data_type": "unknown"}
+            )
 
 
 class TestAnalysisTrendQuery:
@@ -64,7 +66,7 @@ class TestAnalysisTrendQuery:
 
     def test_invalid_granularity_rejected(self):
         with pytest.raises(ValidationError):
-            AnalysisTrendQuery(granularity="quarterly")
+            AnalysisTrendQuery.model_validate({"granularity": "quarterly"})
 
 
 class TestResponseEnvelope:

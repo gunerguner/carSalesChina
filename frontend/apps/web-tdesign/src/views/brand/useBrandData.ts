@@ -13,14 +13,13 @@ import {
   calcYoyByKey,
   getLastNMonthKeysEndingAt,
   getLatestYearMonth,
+  maxMonthByYear,
   sumByYear,
   sumMonthsUpTo,
 } from '#/utils/timeSeries';
 
 /** 品牌趋势统计周期：近一年/近两年（按月）与年度汇总 */
 export type BrandTrendGranularity = 'recentTwoYears' | 'recentYear' | 'yearly';
-
-type BrandRawRecord = BrandTrendAllPeriodsRecord;
 
 const selectedBrands = ref<string[]>([]);
 const granularity = ref<BrandTrendGranularity>('recentYear');
@@ -31,7 +30,7 @@ const {
   error,
   execute: executeFetch,
   loading,
-} = createKeyedFetchController<BrandRawRecord[]>({
+} = createKeyedFetchController<BrandTrendAllPeriodsRecord[]>({
   fetch: async (key) => {
     const [requestDataType = 'retail', brandNames = ''] = key.split('::');
     const result = await getBrandTrendAllPeriodsApi({
@@ -63,14 +62,14 @@ export function useBrandData() {
     }
     const nMonths = granularity.value === 'recentTwoYears' ? 24 : 12;
     const latest = getLatestYearMonth(
-      rawData.value.flatMap((brand) => brand.monthly_data ?? []),
+      rawData.value.flatMap((brand) => brand.monthly_data),
     );
     const recentKeys = isNil(latest)
       ? []
       : getLastNMonthKeysEndingAt(latest.year, latest.month, nMonths);
     return rawData.value.map((brand) => {
       const pointMap = new Map(
-        (brand.monthly_data ?? []).map((point) => [
+        brand.monthly_data.map((point) => [
           toMonthKey(point.year, point.month),
           point.sales ?? 0,
         ]),
@@ -91,7 +90,7 @@ export function useBrandData() {
 
   const yearlySeries = computed<BrandSeriesRecord[]>(() => {
     return rawData.value.map((brand) => {
-      const monthlyData = brand.monthly_data ?? [];
+      const monthlyData = brand.monthly_data;
       const yearMap = sumByYear(monthlyData, (point) => point.sales ?? 0);
       const monthlyMap = new Map(
         monthlyData.map((point) => [
@@ -99,20 +98,14 @@ export function useBrandData() {
           point.sales ?? 0,
         ]),
       );
-      const maxMonthByYear = new Map<number, number>();
-      for (const point of monthlyData) {
-        maxMonthByYear.set(
-          point.year,
-          Math.max(maxMonthByYear.get(point.year) ?? 0, point.month),
-        );
-      }
+      const monthEnds = maxMonthByYear(monthlyData);
       const sortedYears = [...yearMap.keys()].toSorted((a, b) => a - b);
       const latestYear = sortedYears.at(-1);
       return {
         brand_name: brand.brand_name,
         points: sortedYears.map((year) => {
           const sales = yearMap.get(year) ?? 0;
-          const maxMonth = maxMonthByYear.get(year) ?? 12;
+          const maxMonth = monthEnds.get(year) ?? 12;
           const isPartialLatest = year === latestYear && maxMonth < 12;
           const base = isPartialLatest
             ? sumMonthsUpTo(monthlyMap, year - 1, maxMonth)

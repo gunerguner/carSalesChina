@@ -23,7 +23,7 @@ class TestPeriodKey:
     def test_frozen(self):
         key = PeriodKey(2024, 5)
         with pytest.raises(AttributeError):
-            key.year = 2025
+            setattr(key, "year", 2025)
 
     def test_month_defaults_none(self):
         assert PeriodKey(2024).month is None

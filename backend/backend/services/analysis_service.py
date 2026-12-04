@@ -1,10 +1,11 @@
 from collections import defaultdict
 from datetime import datetime
 from importlib.resources import files
+from typing import Any, cast
 
 import yaml
-from sqlalchemy import func
-from sqlmodel import Session, select
+from sqlalchemy import func, select
+from sqlmodel import Session
 
 from backend.services.analysis_periods import (
     LevelSalesByPeriod,
@@ -15,11 +16,12 @@ from backend.services.analysis_periods import (
 )
 from backend.types import (
     Granularity,
+    LevelType,
     NevBreakdownRow,
     NevShareTrendRow,
     OriginShareTrendRow,
 )
-from backend.core.exceptions import AppError, ValidationAppError
+from backend.core.exceptions import AppError
 from backend.models.origin import OriginShareData
 from backend.models.overall import SalesData
 
@@ -27,8 +29,7 @@ _ORIGIN_FIELD_MAP_PATH = files("backend") / "origin_field_map.yaml"
 
 
 def _load_origin_field_map() -> dict[str, str]:
-    with open(_ORIGIN_FIELD_MAP_PATH, encoding="utf-8") as f:
-        raw = yaml.safe_load(f) or {}
+    raw = yaml.safe_load(_ORIGIN_FIELD_MAP_PATH.read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
         return {}
     return {str(k): str(v) for k, v in raw.items()}
@@ -38,8 +39,6 @@ ORIGIN_FIELD_MAP = _load_origin_field_map()
 
 
 def _start_year(years: int) -> int:
-    if years <= 0:
-        raise ValidationAppError("years 必须大于 0")
     return datetime.now().year - years + 1
 
 
@@ -51,23 +50,26 @@ def _sales_by_period_and_level(
     db: Session,
     *,
     start_year: int,
-    levels: tuple[str, ...],
+    levels: tuple[LevelType, ...],
     granularity: Granularity,
 ) -> LevelSalesByPeriod:
+    # SQLModel 未向类型检查器暴露 __table__，且其 select 重载不支持动态列组合，
+    # 这里改用 SQLAlchemy 原生列与 select/execute（运行时等价）。
+    columns = cast(Any, SalesData).__table__.c
     period_cols = period_columns(SalesData, granularity)
-    rows = db.exec(
+    rows = db.execute(
         select(
             *period_cols,
-            SalesData.level_type,
-            func.sum(SalesData.sales).label("sales"),
+            columns.level_type,
+            func.sum(columns.sales).label("sales"),
         )
         .where(
-            SalesData.year >= start_year,
-            SalesData.data_type == "retail",
-            SalesData.date_type == "monthly",
-            SalesData.level_type.in_(list(levels)),
+            columns.year >= start_year,
+            columns.data_type == "retail",
+            columns.date_type == "monthly",
+            columns.level_type.in_(levels),
         )
-        .group_by(*period_cols, SalesData.level_type)
+        .group_by(*period_cols, columns.level_type)
         .order_by(*period_cols)
     ).all()
 
@@ -77,29 +79,37 @@ def _sales_by_period_and_level(
     return dict(grouped)
 
 
-def _nev_share_row(key: PeriodKey, levels: dict[str, float]) -> NevShareTrendRow:
+def _nev_share_row(key: PeriodKey, levels: dict[LevelType, float]) -> NevShareTrendRow:
     total = levels.get("all", 0)
     nev = levels.get("nev", 0)
-    return {
-        **period_entry(key),
-        "nev_penetration_rate": _percent(nev, total),
-        "total_sales": total,
-        "nev_sales": nev,
-    }
+    return cast(
+        NevShareTrendRow,
+        period_entry(key)
+        | {
+            "nev_penetration_rate": _percent(nev, total),
+            "total_sales": total,
+            "nev_sales": nev,
+        },
+    )
 
 
-def _nev_breakdown_row(key: PeriodKey, levels: dict[str, float]) -> NevBreakdownRow:
+def _nev_breakdown_row(
+    key: PeriodKey, levels: dict[LevelType, float]
+) -> NevBreakdownRow:
     nev = levels.get("nev", 0)
     bev = levels.get("bev", 0)
     phev = max(nev - bev, 0)
-    return {
-        **period_entry(key),
-        "nev_sales": nev,
-        "bev_sales": bev,
-        "bev_ratio": _percent(bev, nev),
-        "phev_sales": phev,
-        "phev_ratio": _percent(phev, nev),
-    }
+    return cast(
+        NevBreakdownRow,
+        period_entry(key)
+        | {
+            "nev_sales": nev,
+            "bev_sales": bev,
+            "bev_ratio": _percent(bev, nev),
+            "phev_sales": phev,
+            "phev_ratio": _percent(phev, nev),
+        },
+    )
 
 
 def _origin_share_row(
@@ -107,13 +117,14 @@ def _origin_share_row(
     origins: dict[str, float],
     total: float,
 ) -> OriginShareTrendRow:
-    return {
-        **period_entry(key),
-        **{
+    return cast(
+        OriginShareTrendRow,
+        period_entry(key)
+        | {
             origin_en: _percent(origins.get(origin_cn, 0), total)
             for origin_cn, origin_en in ORIGIN_FIELD_MAP.items()
         },
-    }
+    )
 
 
 def get_nev_share_trend(
@@ -149,17 +160,19 @@ def get_origin_share_trend(
     if not ORIGIN_FIELD_MAP:
         raise AppError(message="origin_field_map 配置为空或格式错误")
 
+    # 同上：走 SQLAlchemy 原生列与 select/execute
+    columns = cast(Any, OriginShareData).__table__.c
     period_cols = period_columns(OriginShareData, granularity)
-    rows = db.exec(
+    rows = db.execute(
         select(
             *period_cols,
-            OriginShareData.origin,
-            func.sum(OriginShareData.sales_volume).label("sales_volume"),
+            columns.origin,
+            func.sum(columns.sales_volume).label("sales_volume"),
         )
         .where(
-            OriginShareData.year >= _start_year(years),
+            columns.year >= _start_year(years),
         )
-        .group_by(*period_cols, OriginShareData.origin)
+        .group_by(*period_cols, columns.origin)
         .order_by(*period_cols)
     ).all()
 

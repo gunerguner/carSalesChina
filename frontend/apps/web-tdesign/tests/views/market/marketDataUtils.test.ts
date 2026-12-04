@@ -59,14 +59,14 @@ describe('buildMarketSeriesCache', () => {
     const cache = mustGet(cacheMap, 'all::retail');
     expect(cache.sortedYears).toEqual([2023, 2024]);
     expect(cache.maxYear).toBe(2024);
-    expect(cache.monthlySalesMap.get('2023-12')).toBe(12);
-    expect(cache.monthlySalesMap.get('2024-01')).toBe(1);
+    expect(mustGet(cache.monthlySalesMap, '2023-12')).toBe(12);
+    expect(mustGet(cache.monthlySalesMap, '2024-01')).toBe(1);
     // 季度：2023 Q1 = 1+2+3 = 6；2024 Q4 = 10+11+12 = 33
-    expect(cache.quarterSalesMap.get('2023-1')).toBe(6);
-    expect(cache.quarterSalesMap.get('2024-4')).toBe(33);
+    expect(mustGet(cache.quarterSalesMap, '2023-1')).toBe(6);
+    expect(mustGet(cache.quarterSalesMap, '2024-4')).toBe(33);
     // 年度总量 78
-    expect(cache.yearSalesMap.get(2023)).toBe(78);
-    expect(cache.maxMonthByYear.get(2023)).toBe(12);
+    expect(mustGet(cache.yearSalesMap, 2023)).toBe(78);
+    expect(mustGet(cache.maxMonthByYear, 2023)).toBe(12);
     // 季度键排序跨年正确：2023-4 早于 2024-1
     expect(cache.sortedQuarterKeys).toEqual([
       '2023-1',

@@ -7,6 +7,7 @@ import { toMonthKey } from '#/utils/period';
 import {
   getLatestYearMonth,
   groupSumBy,
+  maxMonthByYear,
   sortByYearMonth,
   sumByYear,
   sumMonthsUpTo,
@@ -63,7 +64,7 @@ export const EMPTY_SERIES_CACHE: SeriesCache = {
   maxMonthByYear: new Map(),
 };
 
-function getSeriesKey(levelType: LevelType, dataType: DataType) {
+export function getSeriesKey(levelType: LevelType, dataType: DataType): string {
   return `${levelType}::${dataType}`;
 }
 
@@ -84,58 +85,47 @@ export async function fetchMarketRawData(): Promise<RawSalesRecord[]> {
   return ensureArray(data);
 }
 
+function buildSeriesCache(rows: RawSalesRecord[]): SeriesCache {
+  const sortedRows = sortByYearMonth(rows);
+  const monthlySalesMap = new Map(
+    sortedRows.map((r) => [toMonthKey(r.year, r.month), r.sales]),
+  );
+  const quarterSalesMap = groupSumBy(
+    sortedRows,
+    (r) => `${r.year}-${Math.ceil(r.month / 3)}`,
+    (r) => r.sales,
+  );
+  const yearSalesMap = sumByYear(sortedRows, (r) => r.sales);
+  const sortedQuarterKeys = [...quarterSalesMap.keys()].toSorted((a, b) => {
+    const A = parseQuarterKey(a);
+    const B = parseQuarterKey(b);
+    return A.y === B.y ? A.q - B.q : A.y - B.y;
+  });
+  const sortedYears = [...yearSalesMap.keys()].toSorted((a, b) => a - b);
+
+  return {
+    sortedRows,
+    monthlySalesMap,
+    quarterSalesMap,
+    sortedQuarterKeys,
+    yearSalesMap,
+    sortedYears,
+    maxYear: getLatestYearMonth(sortedRows)?.year ?? null,
+    maxMonthByYear: maxMonthByYear(sortedRows),
+  };
+}
+
 export function buildMarketSeriesCache(
   rawData: RawSalesRecord[],
 ): Map<string, SeriesCache> {
-  const groupedRows = new Map<string, RawSalesRecord[]>();
-  for (const row of rawData) {
-    const key = getSeriesKey(row.level_type, row.data_type);
-    const group = groupedRows.get(key);
-    if (group) {
-      group.push(row);
-    } else {
-      groupedRows.set(key, [row]);
-    }
-  }
-
-  const cacheMap = new Map<string, SeriesCache>();
-  for (const [key, group] of groupedRows) {
-    const sortedRows = sortByYearMonth(group);
-    const monthlySalesMap = new Map(
-      sortedRows.map((r) => [toMonthKey(r.year, r.month), r.sales]),
-    );
-    const quarterSalesMap = groupSumBy(
-      sortedRows,
-      (r) => `${r.year}-${Math.ceil(r.month / 3)}`,
-      (r) => r.sales,
-    );
-    const yearSalesMap = sumByYear(sortedRows, (r) => r.sales);
-    const maxMonthByYear = new Map<number, number>();
-    for (const r of sortedRows) {
-      maxMonthByYear.set(
-        r.year,
-        Math.max(maxMonthByYear.get(r.year) ?? 0, r.month),
-      );
-    }
-    const sortedQuarterKeys = [...quarterSalesMap.keys()].toSorted((a, b) => {
-      const A = parseQuarterKey(a);
-      const B = parseQuarterKey(b);
-      return A.y === B.y ? A.q - B.q : A.y - B.y;
-    });
-    const sortedYears = [...yearSalesMap.keys()].toSorted((a, b) => a - b);
-
-    cacheMap.set(key, {
-      sortedRows,
-      monthlySalesMap,
-      quarterSalesMap,
-      sortedQuarterKeys,
-      yearSalesMap,
-      sortedYears,
-      maxYear: getLatestYearMonth(sortedRows)?.year ?? null,
-      maxMonthByYear,
-    });
-  }
-  return cacheMap;
+  const groupedRows = Map.groupBy(rawData, (row) =>
+    getSeriesKey(row.level_type, row.data_type),
+  );
+  return new Map(
+    [...groupedRows].map(
+      ([key, rows]) => [key, buildSeriesCache(rows)] as const,
+    ),
+  );
 }
 
 export function calcMonthlyTrend(cache: SeriesCache): MonthlyTrendRecord[] {

@@ -8,12 +8,11 @@ export function groupSumBy<T, K>(
   keyFn: (item: T) => K,
   valueFn: (item: T) => number,
 ): Map<K, number> {
-  const map = new Map<K, number>();
-  for (const item of items) {
+  return items.reduce((totals, item) => {
     const key = keyFn(item);
-    map.set(key, (map.get(key) ?? 0) + valueFn(item));
-  }
-  return map;
+    totals.set(key, (totals.get(key) ?? 0) + valueFn(item));
+    return totals;
+  }, new Map<K, number>());
 }
 
 export function sortByYearMonth<T extends YearMonthRecord>(items: T[]): T[] {
@@ -25,18 +24,22 @@ export function sortByYearMonth<T extends YearMonthRecord>(items: T[]): T[] {
 export function getLatestYearMonth<T extends YearMonthRecord>(
   items: T[],
 ): null | YearMonthRecord {
-  let maxYear = 0;
-  let maxMonth = 0;
-  for (const { month, year } of items) {
-    if (year > maxYear || (year === maxYear && month > maxMonth)) {
-      maxYear = year;
-      maxMonth = month;
-    }
-  }
-  if (maxYear === 0) {
-    return null;
-  }
-  return { month: maxMonth, year: maxYear };
+  return items.reduce<null | YearMonthRecord>((latest, { month, year }) => {
+    const isNewer =
+      !latest ||
+      year > latest.year ||
+      (year === latest.year && month > latest.month);
+    return isNewer ? { month, year } : latest;
+  }, null);
+}
+
+export function maxMonthByYear<T extends YearMonthRecord>(
+  items: T[],
+): Map<number, number> {
+  return items.reduce((maxMonths, { month, year }) => {
+    maxMonths.set(year, Math.max(maxMonths.get(year) ?? 0, month));
+    return maxMonths;
+  }, new Map<number, number>());
 }
 
 /** 以 endYear-endMonth 为窗口末尾，连续 n 个月（含末尾月）的 YYYY-MM 列表，升序 */

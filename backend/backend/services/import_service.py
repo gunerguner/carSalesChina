@@ -1,14 +1,14 @@
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from importlib.resources import files
 from itertools import batched
-from typing import Any, cast
+from typing import Any
 
 import yaml
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from backend.types import BrandSalesRecord, BrandSalesUpsertRow
+from backend.types import BrandSalesUpsertRow
 from backend.core.exceptions import AppError, ExternalSourceAppError
 from backend.services.progress import ProgressReporter
 from backend.models.brand import BrandMeta, BrandSales
@@ -43,8 +43,8 @@ _BATCH_SIZE = 500
 def _batch_upsert(
     db: Session,
     model: type,
-    records: list[dict[str, Any]],
-    fields: list[str],
+    records: Sequence[Mapping[str, Any]],
+    fields: Sequence[str],
 ) -> int:
     if not records:
         return 0
@@ -77,7 +77,7 @@ def _refresh_status(overall_ok: bool, brand_ok: bool) -> str:
 
 
 def _normalize_brand_records(
-    records: list[BrandSalesRecord],
+    records: Sequence[Mapping[str, Any]],
     master_id_to_brand_id: dict[int, int],
 ) -> list[BrandSalesUpsertRow]:
     return [
@@ -98,49 +98,21 @@ def _normalize_brand_records(
 META_DATA_PATH = files("backend") / "meta_data.yaml"
 
 
-def refresh_brand_meta(db: Session) -> dict:
+def refresh_brand_meta(db: Session) -> dict[str, Any]:
     try:
-        if not META_DATA_PATH.exists():
+        if not META_DATA_PATH.is_file():
             raise AppError(message=f"meta_data.yaml 不存在: {META_DATA_PATH}")
 
-        with open(META_DATA_PATH, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f)
+        data = yaml.safe_load(META_DATA_PATH.read_text(encoding="utf-8"))
 
         if not isinstance(data, dict):
             raise AppError(message="meta_data.yaml 格式错误，根节点必须是对象")
 
-        brands: dict = data.get("brands", {})
+        brands: dict[str, Any] = data.get("brands", {})
         if not brands:
             return {"status": "skipped", "reason": "no brands in yaml"}
 
-        existing_rows = db.exec(select(BrandMeta)).all()
-        existing_map = {r.brand_name: r for r in existing_rows}
-
-        updated = 0
-        inserted = 0
-        for en_name, info in brands.items():
-            cn_name = info.get("name", "") if isinstance(info, dict) else str(info)
-            master_id = info.get("master_id") if isinstance(info, dict) else None
-            if not cn_name:
-                continue
-            if row := existing_map.get(cn_name):
-                changed = False
-                if en_name and row.brand_name_en != en_name:
-                    row.brand_name_en = en_name
-                    changed = True
-                if master_id is not None and row.master_id != master_id:
-                    row.master_id = master_id
-                    changed = True
-                if changed:
-                    updated += 1
-            else:
-                db.add(
-                    BrandMeta(
-                        brand_name=cn_name, brand_name_en=en_name, master_id=master_id
-                    )
-                )
-                inserted += 1
-
+        inserted, updated = _sync_brand_meta_rows(db, brands)
         db.commit()
         logger.info("BrandMeta 刷新完成: 新增 %s, 更新 %s", inserted, updated)
         return {
@@ -152,6 +124,35 @@ def refresh_brand_meta(db: Session) -> dict:
     except Exception:
         logger.exception("BrandMeta 刷新失败")
         raise
+
+
+def _sync_brand_meta_rows(db: Session, brands: dict[str, Any]) -> tuple[int, int]:
+    existing_map = {r.brand_name: r for r in db.exec(select(BrandMeta)).all()}
+    inserted = 0
+    updated = 0
+    for en_name, info in brands.items():
+        cn_name = info.get("name", "") if isinstance(info, dict) else str(info)
+        master_id = info.get("master_id") if isinstance(info, dict) else None
+        if not cn_name:
+            continue
+        if row := existing_map.get(cn_name):
+            changed = False
+            if en_name and row.brand_name_en != en_name:
+                row.brand_name_en = en_name
+                changed = True
+            if master_id is not None and row.master_id != master_id:
+                row.master_id = master_id
+                changed = True
+            if changed:
+                updated += 1
+        else:
+            db.add(
+                BrandMeta(
+                    brand_name=cn_name, brand_name_en=en_name, master_id=master_id
+                )
+            )
+            inserted += 1
+    return inserted, updated
 
 
 def _fetch_and_upsert_overall(
@@ -170,14 +171,16 @@ def _fetch_and_upsert_overall(
 
 def _fetch_and_upsert_brand(
     db: Session,
-    rows: list[BrandMeta],
+    rows: Sequence[BrandMeta],
     *,
     reporter: ProgressReporter | None,
     on_brand_progress: Callable[[int, int], None] | None,
 ) -> tuple[SourceFetchResult | None, int]:
     if not rows:
         return None, 0
-    master_id_to_brand_id = {r.master_id: r.id for r in rows}
+    master_id_to_brand_id = {
+        r.master_id: r.id for r in rows if r.master_id is not None and r.id is not None
+    }
     if reporter:
         reporter.phase_progress("sales", 0, 1, detail="总体销量完成，拉取品牌销量...")
     brand_fr = yiche_brand_client.fetch_brand_sales(
@@ -185,7 +188,7 @@ def _fetch_and_upsert_brand(
         on_progress=on_brand_progress,
     )
     normalized = _normalize_brand_records(
-        cast(list[BrandSalesRecord], brand_fr.records),
+        brand_fr.records,
         master_id_to_brand_id,
     )
     brand_count = _batch_upsert(db, BrandSales, normalized, BRAND_SALES_FIELDS)
@@ -197,21 +200,24 @@ def refresh_sales_data(
     *,
     reporter: ProgressReporter | None = None,
     on_brand_progress: Callable[[int, int], None] | None = None,
-) -> dict:
+) -> dict[str, Any]:
     try:
         overall_fr, overall_count = _fetch_and_upsert_overall(db, reporter=reporter)
-        rows = db.exec(select(BrandMeta).where(BrandMeta.master_id.isnot(None))).all()
+        rows = db.exec(
+            select(BrandMeta).where(
+                BrandMeta.__table__.c.master_id.isnot(None)
+            )
+        ).all()
         brand_fr, brand_count = _fetch_and_upsert_brand(
             db, rows, reporter=reporter, on_brand_progress=on_brand_progress
         )
 
         overall_ok = overall_fr.ok
-        brand_ok = True if not rows else (brand_fr is not None and brand_fr.ok)
+        brand_ok = brand_fr.ok if brand_fr else True
         refresh_status = _refresh_status(overall_ok, brand_ok)
-        source_errors = {
-            **overall_fr.to_error_map("overall"),
-            **(brand_fr.to_error_map("brand") if brand_fr else {"brand": None}),
-        }
+        source_errors = overall_fr.to_error_map("overall") | (
+            brand_fr.to_error_map("brand") if brand_fr else {"brand": None}
+        )
 
         logger.info(
             "销量数据刷新完成: 总体 %s 条, 品牌 %s 条, status=%s",
@@ -235,7 +241,7 @@ def refresh_sales_data(
         raise
 
 
-def refresh_origin_data(db: Session) -> dict:
+def refresh_origin_data(db: Session) -> dict[str, Any]:
     try:
         origin_fr = cpca_client.get_country_data()
 
@@ -258,7 +264,7 @@ def refresh_origin_data(db: Session) -> dict:
             "origin_count": origin_count,
             "records_count": origin_count,
             "status": refresh_status,
-            "source_errors": {"origin": origin_fr.to_error_map("origin")["origin"]},
+            "source_errors": {"origin": origin_fr.error_summary()},
         }
     except Exception:
         logger.exception("国别数据刷新失败")

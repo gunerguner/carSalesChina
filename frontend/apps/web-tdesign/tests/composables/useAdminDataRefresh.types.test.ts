@@ -131,29 +131,28 @@ describe('applyProgressEvent', () => {
     });
   });
 
-  it('事件缺字段时保留旧值（label 回退语义）', () => {
+  it('可选字段缺省时保留旧值', () => {
     let state = createInitialProgressState();
     state = applyProgressEvent(
       state,
       progressEvent({
         phase: 'origin',
         label: '国别占比',
-        current: 2,
-        total: 5,
+        detail: '国别占比 2/5',
       }),
     );
-    // 第二次事件缺 label/current → 应保留上次的 label 与 current
+    // 第二次事件缺 detail → 保留上次的 detail
     state = applyProgressEvent(
       state,
       progressEvent({
         phase: 'origin',
         label: '',
-        current: undefined as unknown as number,
+        current: 2,
         total: 5,
       }),
     );
     expect(state.phases.origin.label).toBe('国别占比');
-    expect(state.phases.origin.current).toBe(2);
+    expect(state.phases.origin.detail).toBe('国别占比 2/5');
   });
 });
 

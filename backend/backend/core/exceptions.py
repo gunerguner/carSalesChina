@@ -19,7 +19,7 @@ class AppError(Exception):
 
 
 class ValidationAppError(AppError):
-    def __init__(self, message: str = "参数校验失败"):
+    def __init__(self, message: str = "参数校验失败") -> None:
         super().__init__(
             message=message,
             code=VALIDATION_ERROR,
@@ -28,7 +28,7 @@ class ValidationAppError(AppError):
 
 
 class NotFoundAppError(AppError):
-    def __init__(self, message: str = "资源不存在"):
+    def __init__(self, message: str = "资源不存在") -> None:
         super().__init__(
             message=message,
             code=RESOURCE_NOT_FOUND,
@@ -37,7 +37,7 @@ class NotFoundAppError(AppError):
 
 
 class ExternalSourceAppError(AppError):
-    def __init__(self, message: str = "外部数据源请求失败"):
+    def __init__(self, message: str = "外部数据源请求失败") -> None:
         super().__init__(
             message=message,
             code=EXTERNAL_SOURCE_ERROR,
@@ -46,7 +46,7 @@ class ExternalSourceAppError(AppError):
 
 
 class DatabaseAppError(AppError):
-    def __init__(self, message: str = "数据库操作失败"):
+    def __init__(self, message: str = "数据库操作失败") -> None:
         super().__init__(
             message=message,
             code=DATABASE_ERROR,

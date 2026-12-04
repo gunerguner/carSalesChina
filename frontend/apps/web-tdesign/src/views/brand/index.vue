@@ -28,6 +28,7 @@ const {
   timeLabels,
 } = useBrandData();
 
+// 品牌选择由 BrandSelectBar 初始化后触发 watch 拉取，页面挂载时不预拉
 usePageRefresh(() => fetchRawData(true), { initialLoad: () => {} });
 
 const chartOption = computed(() => {

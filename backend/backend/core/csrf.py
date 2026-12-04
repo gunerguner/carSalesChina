@@ -1,8 +1,9 @@
 import hmac
 import secrets
+from typing import override
 
 from fastapi import HTTPException
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -12,7 +13,10 @@ CSRF_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 class CSRFCookieMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next) -> Response:
+    @override
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         response = await call_next(request)
         if CSRF_COOKIE_NAME not in request.cookies:
             response.set_cookie(
@@ -25,7 +29,7 @@ class CSRFCookieMiddleware(BaseHTTPMiddleware):
         return response
 
 
-def verify_csrf(request: Request):
+def verify_csrf(request: Request) -> None:
     if request.method in CSRF_SAFE_METHODS:
         return
 

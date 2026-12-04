@@ -34,8 +34,8 @@ export function buildNevTrendChartOption(
   const timeLabels = data.map((item) => toMonthKey(item.year, item.month));
   const values =
     valueKey === 'nev_penetration_rate'
-      ? data.map((item) => +item.nev_penetration_rate.toFixed(2))
-      : data.map((item) => +item.bev_ratio.toFixed(2));
+      ? data.map((item) => Number(item.nev_penetration_rate.toFixed(2)))
+      : data.map((item) => Number(item.bev_ratio.toFixed(2)));
 
   const tooltipFormatter = (
     params: LineTooltipParams | LineTooltipParams[],

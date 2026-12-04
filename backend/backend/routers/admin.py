@@ -42,7 +42,7 @@ def trigger_refresh_stream(
     db: DbSession,
     request: Request,
     x_admin_password: str = Header(default="", alias="X-Admin-Password"),
-):
+) -> StreamingResponse:
     _require_admin_password(x_admin_password, client_ip(request))
     return StreamingResponse(
         refresh_all_stream(db),

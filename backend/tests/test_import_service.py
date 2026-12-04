@@ -6,33 +6,21 @@
   MySQL 方言 SQL，SQLite 无法执行，方言正确性由编译断言守护）。
 """
 
-from pathlib import Path
-from types import SimpleNamespace
-
 import pytest
 import yaml
 from sqlmodel import select
 
-from backend.core.exceptions import AppError, ExternalSourceAppError
+from backend.core.exceptions import AppError
 from backend.models.brand import BrandMeta
 from backend.models.overall import SalesData
 from backend.services import import_service
 from backend.services.import_service import (
-    BRAND_SALES_FIELDS,
     OVERALL_SALES_FIELDS,
     _batch_upsert,
     _normalize_brand_records,
     _refresh_status,
     refresh_brand_meta,
-    refresh_origin_data,
-    refresh_sales_data,
 )
-from backend.sources.fetch_result import SourceFetchResult
-from tests.conftest import add_brand_meta
-
-
-def _fr(records=None, ok=True, errors=None):
-    return SourceFetchResult(records=records or [], ok=ok, errors=errors or [])
 
 
 class TestRefreshStatus:
@@ -170,8 +158,17 @@ class TestBatchUpsert:
 class TestRefreshBrandMeta:
     def test_first_run_inserts_all_brands_from_yaml(self, db_session):
         result = refresh_brand_meta(db_session)
-        total_brands = len(yaml.safe_load(Path(import_service.META_DATA_PATH).read_text("utf-8"))["brands"])
-        assert result == {"inserted": total_brands, "updated": 0, "total": total_brands, "status": "success"}
+        total_brands = len(
+            yaml.safe_load(
+                import_service.META_DATA_PATH.read_text(encoding="utf-8")
+            )["brands"]
+        )
+        assert result == {
+            "inserted": total_brands,
+            "updated": 0,
+            "total": total_brands,
+            "status": "success",
+        }
         assert len(db_session.exec(select(BrandMeta)).all()) == total_brands
 
     def test_second_run_is_idempotent(self, db_session):
@@ -183,12 +180,13 @@ class TestRefreshBrandMeta:
 
     def test_detects_master_id_drift_and_updates(self, db_session):
         refresh_brand_meta(db_session)
+        columns = BrandMeta.__table__.c
         row = db_session.exec(
-            BrandMeta.__table__.select().where(BrandMeta.brand_name == "奔驰")
+            BrandMeta.__table__.select().where(columns.brand_name == "奔驰")
         ).first()
         row_id, original = row.id, row.master_id
         db_session.execute(
-            BrandMeta.__table__.update().where(BrandMeta.id == row_id).values(master_id=999)
+            BrandMeta.__table__.update().where(columns.id == row_id).values(master_id=999)
         )
         db_session.commit()
 
@@ -199,13 +197,14 @@ class TestRefreshBrandMeta:
 
     def test_detects_en_name_drift_and_updates(self, db_session):
         refresh_brand_meta(db_session)
+        columns = BrandMeta.__table__.c
         row = db_session.exec(
-            BrandMeta.__table__.select().where(BrandMeta.brand_name == "奔驰")
+            BrandMeta.__table__.select().where(columns.brand_name == "奔驰")
         ).first()
         row_id, original = row.id, row.brand_name_en
         db_session.execute(
             BrandMeta.__table__.update()
-            .where(BrandMeta.id == row_id)
+            .where(columns.id == row_id)
             .values(brand_name_en="wrong-en")
         )
         db_session.commit()

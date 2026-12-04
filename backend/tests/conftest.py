@@ -75,7 +75,7 @@ def add_sales(
     *,
     year: int,
     month: int,
-    sales: float,
+    sales: float | None,
     data_type: str = "retail",
     date_type: str = "monthly",
     level_type: str = "all",
@@ -101,13 +101,19 @@ def add_brand_meta(
     return row
 
 
+def brand_id_of(row: BrandMeta) -> int:
+    """取已 flush 行的主键（数据库保证非空）。"""
+    assert row.id is not None
+    return row.id
+
+
 def add_brand_sales(
     db: Session,
     *,
     brand_id: int,
     year: int,
     month: int,
-    sales_volume: float,
+    sales_volume: float | None,
     data_type: str = "retail",
     date_type: str = "monthly",
     level_type: str = "all",

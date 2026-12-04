@@ -56,8 +56,7 @@ describe('useBrandData', () => {
           month(2024, 3, 120),
         ]),
       ];
-      const { activeSeries, granularity } = await loadBrands(records);
-      granularity.value = 'recentYear';
+      const { activeSeries } = await loadBrands(records);
 
       const series = itemAt(activeSeries.value, 0);
       expect(series.points).toHaveLength(12);
@@ -135,8 +134,7 @@ describe('useBrandData', () => {
         brand('甲', [month(2024, 1, 10), month(2024, 3, 30)]),
         brand('乙', [month(2024, 2, 20), month(2024, 3, 25)]),
       ];
-      const { granularity, timeLabels } = await loadBrands(records);
-      granularity.value = 'recentYear';
+      const { timeLabels } = await loadBrands(records);
 
       // 最新月 2024-03 → 近 12 月窗口；并集含两端品牌出现过的标签
       expect(timeLabels.value).toContain('2024-01');

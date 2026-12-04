@@ -5,7 +5,7 @@ import type { OriginShareKey, Translate } from '#/utils/types';
 
 import { toMonthKey, toYearMonthSortKey } from '#/utils/period';
 import { tableNumberCell } from '#/utils/render';
-import { ORIGIN_DIMENSIONS } from '#/utils/types';
+import { ORIGIN_DIMENSIONS, ORIGIN_KEYS } from '#/utils/types';
 
 export type OriginShareRow = Record<OriginShareKey, number> & {
   key: number;
@@ -29,17 +29,14 @@ function toOriginShareRow(
   item: OriginShareTrendRecord,
   index: number,
 ): OriginShareRow {
+  const originShares = Object.fromEntries(
+    ORIGIN_KEYS.map((key) => [key, item[key]]),
+  ) as Record<OriginShareKey, number>;
   return {
     key: index,
     time: toMonthKey(item.year, item.month),
     sortKey: toYearMonthSortKey(item.year, item.month),
-    domestic: item.domestic,
-    german: item.german,
-    japanese: item.japanese,
-    american: item.american,
-    european: item.european,
-    korean: item.korean,
-    french: item.french,
+    ...originShares,
   };
 }
 

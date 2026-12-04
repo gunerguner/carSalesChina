@@ -34,7 +34,7 @@ export function buildBrandTrendChartOption(
 
   const series = data.map((brand, index) => {
     const map = new Map(
-      (brand.points ?? []).map((point) => [point.time, point.sales ?? 0]),
+      brand.points.map((point) => [point.time, point.sales ?? 0]),
     );
     const paletteIndex =
       BRAND_LINE_PALETTE_INDICES[index % BRAND_LINE_PALETTE_INDICES.length] ??

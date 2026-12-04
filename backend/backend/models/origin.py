@@ -1,9 +1,13 @@
+from typing import Any, ClassVar
+
 from sqlmodel import SQLModel, Field
-from sqlalchemy import UniqueConstraint, Index, Column, Numeric, String
+from sqlalchemy import UniqueConstraint, Index, Column, Numeric, String, Table
 
 
 class OriginShareData(SQLModel, table=True):
-    __tablename__ = "origin_share_data"
+    # sqlmodel 将 __tablename__ 标注为 declared_attr，字面量赋值需放宽为 Any
+    __tablename__: Any = "origin_share_data"
+    __table__: ClassVar[Table]
     __table_args__ = (
         UniqueConstraint("year", "month", "origin", name="uk_year_month_origin"),
         Index("idx_year_month", "year", "month"),

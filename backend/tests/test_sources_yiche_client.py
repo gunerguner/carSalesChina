@@ -38,6 +38,7 @@ class TestNormalizeOverallRow:
         row = YicheOverallClient._normalize_overall_row(
             {"year": 2024, "month": 3, "salesNum": 500000}, dim
         )
+        assert row is not None
         assert row["sales"] == 50.0
 
     def test_missing_sales_num_returns_none(self):
@@ -47,6 +48,7 @@ class TestNormalizeOverallRow:
         row = YicheOverallClient._normalize_overall_row(
             {"year": 2024, "salesNum": 1.0}, OVERALL_FETCH_DIMS[0]
         )
+        assert row is not None
         assert row["month"] == 0
 
     def test_collect_filters_none(self):

@@ -51,7 +51,7 @@ carSales/                     # Git 根
 
 | 层 | 技术 |
 |----|------|
-| 后端 | Python ≥3.12（本地 venv 3.14 / Docker 3.13），FastAPI，SQLModel/SQLAlchemy，Uvicorn/Gunicorn |
+| 后端 | Python ≥3.13（本地 venv 可更高 / Docker `python:3.13-slim`），FastAPI，SQLModel/SQLAlchemy，Uvicorn/Gunicorn |
 | 数据库 | **MySQL**（PyMySQL；Docker 镜像 `mysql:9.0`）；**无 Redis** |
 | 外部源 | 易车 HTTP API（`yiche_client.py`）；乘联会 via AkShare（`cpca_client.py`） |
 | 前端 | Vue 3 + Vite，TDesign Vue Next，Vben Admin Monorepo，Pinia，ECharts |

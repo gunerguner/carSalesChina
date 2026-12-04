@@ -1,3 +1,4 @@
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -5,17 +6,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import CORS_HEADERS, CORS_METHODS, CORS_ORIGINS, FASTAPI_PORT
 from backend.core.csrf import CSRFCookieMiddleware
-from backend.routers.exception_handlers import register_exception_handlers
+from backend.core.database import init_db
 from backend.core.logging_config import setup_logging
+from backend.routers import admin, analysis, brand, market
+from backend.routers.exception_handlers import register_exception_handlers
 
 setup_logging()
 
-from backend.core.database import init_db
-from backend.routers import market, brand, analysis, admin
-
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
     yield
 

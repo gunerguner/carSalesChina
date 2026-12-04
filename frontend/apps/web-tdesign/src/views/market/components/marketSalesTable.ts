@@ -56,6 +56,12 @@ function yearlySorter(a: YearlyTrendRecord, b: YearlyTrendRecord): number {
   return a.year - b.year;
 }
 
+const SALES_TITLE_KEYS = {
+  export: 'pages.market.column.exportSales',
+  production: 'pages.market.column.productionSales',
+  retail: 'pages.market.column.retailSales',
+} satisfies Record<DataType, string>;
+
 export function buildMarketTableColumns(
   kind: MarketTableInput['kind'],
   dataType: DataType,
@@ -65,12 +71,7 @@ export function buildMarketTableColumns(
   if (kind === 'monthly') sorter = asTableSorter(monthlySorter);
   else if (kind === 'quarterly') sorter = asTableSorter(quarterlySorter);
 
-  const salesTitle =
-    dataType === 'production'
-      ? t('pages.market.column.productionSales')
-      : (dataType === 'export'
-        ? t('pages.market.column.exportSales')
-        : t('pages.market.column.retailSales'));
+  const salesTitle = t(SALES_TITLE_KEYS[dataType]);
 
   const base = [
     {

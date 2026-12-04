@@ -7,8 +7,6 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.error_codes import (
-    DATABASE_ERROR,
-    EXTERNAL_SOURCE_ERROR,
     INTERNAL_ERROR,
     PERMISSION_DENIED,
     RESOURCE_NOT_FOUND,
@@ -39,40 +37,40 @@ def _error_response(status_code: int, message: str, code: int) -> JSONResponse:
 
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
-    async def app_error_handler(_: Request, exc: AppError):
+    async def app_error_handler(_: Request, exc: AppError) -> JSONResponse:
         return _error_response(exc.status_code, exc.message, exc.code)
 
     @app.exception_handler(RequestValidationError)
-    async def request_validation_error_handler(_: Request, exc: RequestValidationError):
+    async def request_validation_error_handler(
+        _: Request, exc: RequestValidationError
+    ) -> JSONResponse:
         logger.warning("request validation failed: %s", exc.errors())
         return _error_response(422, "参数校验失败", VALIDATION_ERROR)
 
     @app.exception_handler(HTTPException)
-    async def http_exception_handler(_: Request, exc: HTTPException):
+    async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
         code = _http_error_code(exc.status_code)
         detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
         return _error_response(exc.status_code, detail, code)
 
     @app.exception_handler(SQLAlchemyError)
-    async def sqlalchemy_exception_handler(_: Request, exc: SQLAlchemyError):
+    async def sqlalchemy_exception_handler(
+        _: Request, exc: SQLAlchemyError
+    ) -> JSONResponse:
         logger.exception("database operation failed")
         app_error = DatabaseAppError()
-        return _error_response(app_error.status_code, app_error.message, DATABASE_ERROR)
+        return _error_response(app_error.status_code, app_error.message, app_error.code)
 
     @app.exception_handler(httpx.HTTPError)
-    async def external_source_exception_handler(_: Request, exc: httpx.HTTPError):
+    async def external_source_exception_handler(
+        _: Request, exc: httpx.HTTPError
+    ) -> JSONResponse:
         logger.exception("external source request failed")
         app_error = ExternalSourceAppError()
-        return _error_response(
-            app_error.status_code, app_error.message, EXTERNAL_SOURCE_ERROR
-        )
+        return _error_response(app_error.status_code, app_error.message, app_error.code)
 
     @app.exception_handler(Exception)
-    async def unhandled_exception_handler(_: Request, exc: Exception):
+    async def unhandled_exception_handler(_: Request, exc: Exception) -> JSONResponse:
         logger.exception("unhandled exception")
-        app_error = AppError(
-            message="服务内部错误",
-            code=INTERNAL_ERROR,
-            status_code=500,
-        )
+        app_error = AppError(message="服务内部错误", code=INTERNAL_ERROR, status_code=500)
         return _error_response(app_error.status_code, app_error.message, app_error.code)

@@ -1,7 +1,8 @@
 """数据刷新编排：SSE 流式。"""
 
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
+from typing import Any
 
 from sqlmodel import Session
 
@@ -15,7 +16,7 @@ from backend.services.import_service import (
 logger = logging.getLogger(__name__)
 
 
-def _to_phase_result(key: str, result: dict) -> dict:
+def _to_phase_result(key: str, result: dict[str, Any]) -> dict[str, Any]:
     if key == "brand_meta":
         imported = result.get("inserted", 0) + result.get("updated", 0)
         return {
@@ -53,38 +54,30 @@ def aggregate_refresh_status(*statuses: str) -> str:
     return "partial_failure"
 
 
-def _stream_run_phase(
-    db: Session,
-    key: str,
-    fn: Callable[[Session], dict],
-    reporter: ProgressReporter,
-    bridge: SSEBridge,
-) -> Iterator[str]:
-    reporter.phase_start(key)
-    yield from bridge.drain()
-    result = fn(db)
-    reporter.phase_done(key, _to_phase_result(key, result))
-    yield from bridge.drain()
-    return result
-
-
 def refresh_all_stream(db: Session) -> Iterator[str]:
     bridge = SSEBridge()
     reporter = ProgressReporter(bridge.emit)
 
+    def run_phase(
+        key: str, fn: Callable[[Session], dict[str, Any]]
+    ) -> Generator[str, None, dict[str, Any]]:
+        reporter.phase_start(key)
+        yield from bridge.drain()
+        result = fn(db)
+        phase_result = _to_phase_result(key, result)
+        reporter.phase_done(key, phase_result)
+        yield from bridge.drain()
+        return result | phase_result
+
     try:
-        brand_meta_result = yield from _stream_run_phase(
-            db, "brand_meta", refresh_brand_meta, reporter, bridge
-        )
+        brand_meta_result = yield from run_phase("brand_meta", refresh_brand_meta)
         sales_result = yield from _stream_sales_phase(db, reporter, bridge)
-        origin_result = yield from _stream_run_phase(
-            db, "origin", refresh_origin_data, reporter, bridge
-        )
+        origin_result = yield from run_phase("origin", refresh_origin_data)
 
         result = {
-            "brand_meta": {**brand_meta_result, **_to_phase_result("brand_meta", brand_meta_result)},
-            "sales": {**sales_result, **_to_phase_result("sales", sales_result)},
-            "origin": {**origin_result, **_to_phase_result("origin", origin_result)},
+            "brand_meta": brand_meta_result,
+            "sales": sales_result,
+            "origin": origin_result,
             "status": aggregate_refresh_status(
                 brand_meta_result.get("status", "success"),
                 sales_result.get("status", "success"),
@@ -103,7 +96,7 @@ def _stream_sales_phase(
     db: Session,
     reporter: ProgressReporter,
     bridge: SSEBridge,
-) -> Iterator[str]:
+) -> Generator[str, None, dict[str, Any]]:
     reporter.phase_start("sales")
     yield from bridge.drain()
 
@@ -122,6 +115,7 @@ def _stream_sales_phase(
         reporter=reporter,
         on_brand_progress=on_progress,
     )
-    reporter.phase_done("sales", _to_phase_result("sales", result))
+    phase_result = _to_phase_result("sales", result)
+    reporter.phase_done("sales", phase_result)
     yield from bridge.drain()
-    return result
+    return result | phase_result

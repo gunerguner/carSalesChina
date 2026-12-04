@@ -79,20 +79,8 @@ export function createInitialProgressState(): RefreshProgressState {
   };
 }
 
-function mapProgressStatus(
-  status: RefreshProgressEvent['status'],
-): PhaseStatus {
-  if (status === 'running') return 'running';
-  if (status === 'done') return 'done';
-  if (status === 'failed') return 'failed';
-  if (status === 'partial_failure') return 'partial_failure';
-  return 'pending';
-}
-
 function mapResultStatus(status: RefreshResultItem['status']): PhaseStatus {
-  if (status === 'failed') return 'failed';
-  if (status === 'partial_failure') return 'partial_failure';
-  return 'done';
+  return status === 'failed' || status === 'partial_failure' ? status : 'done';
 }
 
 export function applyProgressEvent(
@@ -102,16 +90,15 @@ export function applyProgressEvent(
   const { phase } = event;
   const nextPhases = { ...state.phases };
   const prev = nextPhases[phase];
-  const nextStatus = mapProgressStatus(event.status);
 
   nextPhases[phase] = {
     ...prev,
     phase,
     label: event.label || prev.label,
-    status: nextStatus,
-    current: event.current ?? prev.current,
-    total: event.total ?? prev.total,
-    imported: event.imported ?? prev.imported,
+    status: event.status,
+    current: event.current,
+    total: event.total,
+    imported: event.imported,
     detail: event.detail ?? prev.detail,
     elapsed: event.elapsed ?? prev.elapsed,
     source_errors: event.source_errors ?? prev.source_errors,
@@ -162,7 +149,6 @@ export function applyStreamDone(
   const nextPhases = { ...state.phases };
   PHASE_ORDER.forEach((key) => {
     const item = result[key];
-    if (!item) return;
     nextPhases[key] = {
       ...nextPhases[key],
       status: mapResultStatus(item.status),

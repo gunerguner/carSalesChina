@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections import deque
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -17,25 +18,21 @@ def format_sse(event: str, data: dict[str, Any]) -> str:
 
 
 def _progress_status(status: str) -> str:
-    if status == "failed":
-        return "failed"
-    if status == "partial_failure":
-        return "partial_failure"
-    return "done"
+    return status if status in {"failed", "partial_failure"} else "done"
 
 
 class SSEBridge:
     """收集 SSE 帧，供同步生成器在步骤间 drain。"""
 
     def __init__(self) -> None:
-        self.frames: list[str] = []
+        self.frames: deque[str] = deque()
 
     def emit(self, event_type: str, data: dict[str, Any]) -> None:
         self.frames.append(format_sse(event_type, data))
 
     def drain(self) -> Iterator[str]:
         while self.frames:
-            yield self.frames.pop(0)
+            yield self.frames.popleft()
 
 
 class ProgressReporter:
